@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>low-noise-detections · Steven McAllister</title>
+<meta name="description" content="Detection-as-code where every rule is tested against a recorded attack and against normal activity. Concept and roadmap.">
+<style>
+  :root {
+    --ink: #0e1210; --panel: #151b18; --panel-2: #1b2320; --line: #2a3530;
+    --text: #e9ece6; --muted: #98a39c; --signal: #f2b33d; --quiet: #6fcf97; --alarm: #ff6b57;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ink); color: var(--text); font: 17px/1.6 var(--sans); }
+  a { color: var(--signal); text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+
+  header.top { display: flex; justify-content: space-between; align-items: center; gap: 16px;
+               padding: 22px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { font-family: var(--mono); font-size: 15px; letter-spacing: .02em; }
+  .brand b { color: var(--signal); font-weight: 600; }
+  .status { font-family: var(--mono); font-size: 13px; color: var(--ink); background: var(--signal);
+            padding: 5px 11px; border-radius: 3px; }
+  nav a { margin-left: 22px; font-size: 15px; color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--text); }
+
+  .hero { padding: 84px 0 56px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: end; }
+  h1 { font: 400 clamp(40px, 6vw, 68px)/1.04 var(--serif); margin: 0; letter-spacing: -.015em; text-wrap: balance; }
+  h1 em { font-style: italic; color: var(--quiet); }
+  .lede { color: var(--muted); font-size: 19px; margin: 0; text-wrap: pretty; }
+  .lede strong { color: var(--text); font-weight: 600; }
+
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font: 400 34px/1.15 var(--serif); margin: 0 0 10px; }
+  .kicker { font-family: var(--mono); font-size: 13px; color: var(--signal); letter-spacing: .08em;
+            text-transform: uppercase; margin: 0 0 14px; }
+  .sub { color: var(--muted); max-width: 62ch; margin: 0 0 30px; text-wrap: pretty; }
+
+  /* ---- demo */
+  .demo { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .demo-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+               padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .demo-head .name { font-family: var(--mono); font-size: 15px; }
+  .demo-head .name span { color: var(--muted); }
+  .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .toggle button { font: 600 14px var(--sans); color: var(--muted); background: transparent; border: 0;
+                   padding: 11px 18px; min-height: 44px; cursor: pointer; }
+  .toggle button[aria-pressed="true"] { background: var(--text); color: var(--ink); }
+  .demo-body { display: grid; grid-template-columns: .9fr 1.1fr; }
+  pre.rule { margin: 0; padding: 20px; font: 13.5px/1.65 var(--mono); color: #cfd6cf; white-space: pre-wrap;
+             border-right: 1px solid var(--line); background: var(--panel-2); min-height: 100%; }
+  pre.rule .k { color: var(--signal); } pre.rule .c { color: var(--muted); }
+  .events { list-style: none; margin: 0; padding: 0; }
+  .event { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 18px 20px;
+           border-bottom: 1px solid var(--line); align-items: center; }
+  .event:last-child { border-bottom: 0; }
+  .event .what { font-weight: 600; }
+  .event .tag { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+  .event .tag.attack { color: var(--alarm); } .event .tag.normal { color: var(--quiet); }
+  .event .fields { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 4px; word-break: break-word; }
+  .verdict { font: 600 13px var(--mono); padding: 7px 11px; border-radius: 3px; white-space: nowrap;
+             transition: background .25s, color .25s; }
+  .verdict.good { background: rgba(111, 207, 151, .14); color: var(--quiet); }
+  .verdict.bad { background: rgba(255, 107, 87, .16); color: var(--alarm); }
+  .demo-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 20px;
+               border-top: 1px solid var(--line); font-family: var(--mono); font-size: 13.5px; }
+  .demo-foot .score.bad { color: var(--alarm); } .demo-foot .score.good { color: var(--quiet); }
+  .note { color: var(--muted); font-size: 14.5px; margin: 14px 0 0; }
+
+  /* ---- pipeline */
+  .pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; counter-reset: step; margin: 0; padding: 0; list-style: none; }
+  .pipe li { counter-increment: step; padding: 22px 20px 22px 0; border-top: 2px solid var(--line); position: relative; }
+  .pipe li::before { content: "0" counter(step); font: 13px var(--mono); color: var(--signal); display: block; margin-bottom: 12px; }
+  .pipe li::after { content: ""; position: absolute; top: -6px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--signal); }
+  .pipe h3 { font: 600 17px var(--sans); margin: 0 0 6px; }
+  .pipe p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  /* ---- tables */
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  th { text-align: left; font: 500 12.5px var(--mono); letter-spacing: .07em; text-transform: uppercase;
+       color: var(--muted); padding: 0 16px 12px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 15px 16px 15px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { font-weight: 600; }
+  .pill { font: 12px var(--mono); padding: 3px 8px; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.draft { border-color: var(--signal); color: var(--signal); }
+
+  .road { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+  .road h3 { font: 400 24px var(--serif); margin: 0 0 4px; }
+  .road .when { font: 13px var(--mono); color: var(--signal); margin: 0 0 12px; }
+  .road ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15.5px; }
+  .road li { margin-bottom: 6px; }
+
+  .why { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+  .why p { margin: 0 0 14px; text-wrap: pretty; }
+  blockquote { margin: 0; font: italic 400 26px/1.35 var(--serif); color: var(--text); }
+
+  footer { padding: 40px 0 64px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px;
+           display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+
+  @media (max-width: 860px) {
+    .hero, .demo-body, .why { grid-template-columns: 1fr; gap: 28px; }
+    .hero { padding: 56px 0 40px; }
+    pre.rule { border-right: 0; border-bottom: 1px solid var(--line); }
+    .pipe { grid-template-columns: 1fr; } .pipe li { padding-right: 0; }
+    .road { grid-template-columns: 1fr; }
+    nav a { margin: 0 18px 0 0; }
+    table, thead, tbody, tr, td { display: block; } thead { display: none; }
+    tr { border-bottom: 1px solid var(--line); padding: 12px 0; } td { border: 0; padding: 3px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .verdict { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="brand"><b>low-noise</b>-detections</div>
+  <span class="status">Concept · in development · started Dec 2026</span>
+  <nav aria-label="Sections">
+    <a href="#demo">Demo</a><a href="#how">How it works</a><a href="#rules">Rules</a><a href="#roadmap">Roadmap</a>
+    <a href="https://github.com/xkazumasatox/low-noise-detections">GitHub</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <h1>A detection isn’t finished until it <em>stays quiet</em>.</h1>
+  <p class="lede">Most public detection rules prove one thing: that they fire on the attack.
+  <strong>Every rule here will ship with two recordings</strong>, an attack it must catch and
+  normal activity it must ignore, and both are checked automatically on every change.</p>
+</div>
+
+<section id="demo">
+  <p class="kicker">Try it</p>
+  <h2>One rule, before and after tuning</h2>
+  <p class="sub">Attackers hijack Windows accessibility tools to get a SYSTEM prompt from the logon
+  screen. Switch between the two versions of the rule and watch what each one does with the same
+  three events.</p>
+
+  <div class="demo">
+    <div class="demo-head">
+      <div class="name">accessibility_feature_abuse <span>· MITRE ATT&amp;CK T1546.008</span></div>
+      <div class="toggle" role="group" aria-label="Rule version">
+        <button type="button" id="btn-noisy" aria-pressed="true">Noisy version</button>
+        <button type="button" id="btn-tuned" aria-pressed="false">Tuned version</button>
+      </div>
+    </div>
+    <div class="demo-body">
+      <pre class="rule" id="rule" aria-live="polite"></pre>
+      <ul class="events" id="events"></ul>
+    </div>
+    <div class="demo-foot">
+      <span id="summary"></span>
+      <span class="score" id="score"></span>
+    </div>
+  </div>
+  <p class="note">The three events are written by hand to show the logic; the rule logic above is
+  evaluated live in your browser. The pipeline itself will replay recorded telemetry.</p>
+</section>
+
+<section id="how">
+  <p class="kicker">How it works</p>
+  <h2>Five steps, run on every change</h2>
+  <p class="sub">A rule that fails any step does not merge.</p>
+  <ol class="pipe">
+    <li><h3>Write</h3><p>The rule is written once in Sigma, the vendor-neutral detection format.</p></li>
+    <li><h3>Catch</h3><p>It runs against a recorded attack and must match.</p></li>
+    <li><h3>Stay quiet</h3><p>It runs against recorded normal activity and must match nothing.</p></li>
+    <li><h3>Convert</h3><p>It is converted to a Splunk search, ready to deploy.</p></li>
+    <li><h3>Map</h3><p>MITRE ATT&amp;CK coverage is rebuilt from the rules that passed.</p></li>
+  </ol>
+</section>
+
+<section id="rules">
+  <p class="kicker">Rules</p>
+  <h2>Starting with noise I have fixed before</h2>
+  <p class="sub">Each rule begins from a false-positive pattern I have tuned in production security
+  operations, rewritten from scratch against public references.</p>
+  <table>
+    <thead><tr><th>Detection</th><th>ATT&amp;CK</th><th>False positive it is tested against</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Accessibility feature abuse</td><td class="mono">T1546.008</td><td>A user opening Magnifier or Narrator</td><td><span class="pill draft">Drafted</span></td></tr>
+      <tr><td>Named-pipe privilege escalation</td><td class="mono">T1134.001</td><td>Files and folders named “echo” or “pipe”</td><td><span class="pill draft">Drafted</span></td></tr>
+      <tr><td>PsExec outside approved use</td><td class="mono">T1569.002</td><td>The IT team and remote management tools</td><td><span class="pill draft">Drafted</span></td></tr>
+      <tr><td>Encoded PowerShell</td><td class="mono">T1059.001</td><td>Software deployment and admin scripts</td><td><span class="pill">Planned</span></td></tr>
+      <tr><td>Office application starting a shell</td><td class="mono">T1204.002</td><td>Legitimate macros and add-ins</td><td><span class="pill">Planned</span></td></tr>
+      <tr><td>Scheduled task creation</td><td class="mono">T1053.005</td><td>Patching and software installers</td><td><span class="pill">Planned</span></td></tr>
+      <tr><td>New service install</td><td class="mono">T1543.003</td><td>Software installers and updaters</td><td><span class="pill">Planned</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="roadmap">
+  <p class="kicker">Roadmap</p>
+  <h2>Three weeks to a tested rule set</h2>
+  <p class="sub">Nothing below is finished yet. This page is the plan, and it will be replaced by
+  results as each stage lands.</p>
+  <div class="road">
+    <div><h3>One rule, end to end</h3><p class="when">Week 1</p>
+      <ul><li>First rule in Sigma</li><li>Attack and normal-activity recordings</li><li>Test runner</li><li>Splunk conversion</li><li>Automatic checks on GitHub</li></ul></div>
+    <div><h3>Breadth</h3><p class="when">Week 2</p>
+      <ul><li>Seven more rules, each with both recordings</li><li>A write-up per rule: noisy version, cause, fix</li></ul></div>
+    <div><h3>Reporting</h3><p class="when">Week 3</p>
+      <ul><li>ATT&amp;CK coverage map</li><li>Noise report: rank rules by false-positive rate from an alert export</li></ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="why">
+    <blockquote>A rule that analysts have learned to close without reading is worse than no rule.</blockquote>
+    <div>
+      <p>I work in a security operations center at a managed security services provider. Reviewing
+      a month of alerts closed as false positives and fixing the rules behind them cut alert noise
+      by about 60%.</p>
+      <p>This project turns that review into something repeatable: the false positive becomes a
+      test, so the noise cannot come back unnoticed.</p>
+      <p>Nothing here comes from, or identifies, any employer or client environment.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>Steven McAllister · Chicago, IL</span>
+  <span><a href="https://github.com/xkazumasatox/phishing-triage">phishing-triage</a> · <a href="https://github.com/xkazumasatox">GitHub profile</a></span>
+</footer>
+</div>
+
+<script>
+(function () {
+  var ACCESSIBILITY = ["sethc.exe", "utilman.exe", "osk.exe", "magnify.exe", "narrator.exe", "displayswitch.exe", "atbroker.exe"];
+  var REAL_NAMES = ["sethc.exe", "utilman2.exe", "osk.exe", "screenmagnifier.exe", "sr.exe", "displayswitch.exe", "atbroker.exe"];
+  function base(path) { return path.split("\\").pop().toLowerCase(); }
+
+  var events = [
+    { attack: true, what: "Sticky Keys replaced with a command prompt, run from the logon screen",
+      Image: "C:\\Windows\\System32\\sethc.exe", OriginalFileName: "Cmd.Exe", ParentImage: "C:\\Windows\\System32\\winlogon.exe", CommandLine: "sethc.exe 211" },
+    { attack: true, what: "Registry debugger launches a command prompt in place of Utility Manager",
+      Image: "C:\\Windows\\System32\\cmd.exe", OriginalFileName: "Cmd.Exe", ParentImage: "C:\\Windows\\System32\\winlogon.exe", CommandLine: "cmd.exe utilman.exe /debug" },
+    { attack: false, what: "A signed-in user opens Magnifier from the Start menu",
+      Image: "C:\\Windows\\System32\\Magnify.exe", OriginalFileName: "ScreenMagnifier.exe", ParentImage: "C:\\Windows\\explorer.exe", CommandLine: "Magnify.exe" }
+  ];
+
+  var rules = {
+    noisy: {
+      text: '<span class="c"># Alert when an accessibility tool starts from\n# a parent other than the logon process.</span>\n\n<span class="k">Image</span> is one of\n  sethc, utilman, osk, Magnify,\n  Narrator, DisplaySwitch, AtBroker\n<span class="k">AND ParentImage</span> is not\n  winlogon.exe or utilman.exe',
+      match: function (e) {
+        return ACCESSIBILITY.indexOf(base(e.Image)) > -1 && ["winlogon.exe", "utilman.exe"].indexOf(base(e.ParentImage)) === -1;
+      }
+    },
+    tuned: {
+      text: '<span class="c"># Alert on what the attack leaves behind,\n# not on who the parent is.</span>\n\n<span class="k">Image</span> is an accessibility tool\n<span class="k">AND OriginalFileName</span> is not the real one\n\n<span class="k">OR</span>\n\n<span class="k">ParentImage</span> is winlogon.exe\n<span class="k">AND CommandLine</span> names an accessibility tool\n<span class="k">AND Image</span> is some other program',
+      match: function (e) {
+        var isTool = ACCESSIBILITY.indexOf(base(e.Image)) > -1;
+        var replaced = isTool && REAL_NAMES.indexOf(e.OriginalFileName.toLowerCase()) === -1;
+        var namesTool = ACCESSIBILITY.some(function (n) { return e.CommandLine.toLowerCase().indexOf(n) > -1; });
+        var debugger_ = base(e.ParentImage) === "winlogon.exe" && namesTool && !isTool;
+        return replaced || debugger_;
+      }
+    }
+  };
+
+  var list = document.getElementById("events");
+  events.forEach(function (e, i) {
+    var li = document.createElement("li");
+    li.className = "event";
+    li.innerHTML = '<div><div class="tag ' + (e.attack ? "attack" : "normal") + '">' + (e.attack ? "Attack" : "Normal activity") +
+      '</div><div class="what"></div><div class="fields"></div></div><span class="verdict" id="v' + i + '"></span>';
+    li.querySelector(".what").textContent = e.what;
+    li.querySelector(".fields").textContent = "Image=" + base(e.Image) + "  OriginalFileName=" + e.OriginalFileName + "  Parent=" + base(e.ParentImage);
+    list.appendChild(li);
+  });
+
+  function show(version) {
+    var rule = rules[version], caught = 0, attacks = 0, falseAlerts = 0;
+    document.getElementById("rule").innerHTML = rule.text;
+    events.forEach(function (e, i) {
+      var fired = rule.match(e), ok = fired === e.attack, v = document.getElementById("v" + i);
+      if (e.attack) { attacks++; if (fired) caught++; } else if (fired) { falseAlerts++; }
+      v.textContent = e.attack ? (fired ? "Caught" : "Missed") : (fired ? "False alert" : "Quiet");
+      v.className = "verdict " + (ok ? "good" : "bad");
+    });
+    var pass = caught === attacks && falseAlerts === 0;
+    document.getElementById("summary").textContent = caught + " of " + attacks + " attacks caught · " + falseAlerts + " false alert" + (falseAlerts === 1 ? "" : "s");
+    var score = document.getElementById("score");
+    score.textContent = pass ? "Tests pass" : "Tests fail";
+    score.className = "score " + (pass ? "good" : "bad");
+    document.getElementById("btn-noisy").setAttribute("aria-pressed", String(version === "noisy"));
+    document.getElementById("btn-tuned").setAttribute("aria-pressed", String(version === "tuned"));
+  }
+  document.getElementById("btn-noisy").addEventListener("click", function () { show("noisy"); });
+  document.getElementById("btn-tuned").addEventListener("click", function () { show("tuned"); });
+  show("noisy");
+})();
+</script>
+</body>
+</html>
