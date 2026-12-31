@@ -10,7 +10,7 @@ activity it must ignore. Both are checked automatically on every change.
 > the design and an interactive demo. The rules, recordings and test pipeline are being built
 > over the following weeks, and this page will be replaced by results as each stage lands.
 
-**[See the interactive demo →](https://xkazumasatox.github.io/low-noise-detections/)**
+**[See the interactive demo →](https://trashcatx.github.io/low-noise-detections/)**
 
 ## Why
 
@@ -86,5 +86,5 @@ against public references.
 
 ## Related
 
-- [phishing-triage](https://github.com/xkazumasatox/phishing-triage): command-line phishing
+- [phishing-triage](https://github.com/trashcatx/phishing-triage): command-line phishing
   triage that maps findings to MITRE ATT&CK.
